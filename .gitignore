@@ -1,0 +1,20 @@
+# Firmware build output
+firmware/build/
+
+# Serial captures (keep the folder)
+logs/*
+!logs/.gitkeep
+
+# Host test binaries (keep the sources)
+tests/test_*
+!tests/test_*.c
+
+# KiCad per-user and backup files
+*.kicad_prl
+*-backups/
+*.lck
+fp-info-cache
+
+# Python / Jupyter
+__pycache__/
+.ipynb_checkpoints/
