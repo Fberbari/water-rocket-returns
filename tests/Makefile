@@ -2,7 +2,7 @@
 CC ?= cc
 CFLAGS ?= -std=c11 -O2 -Wall -Wextra -I../firmware/Core/Inc/logic
 SRC := $(wildcard ../firmware/Core/Src/logic/*.c)
-HDR := $(wildcard ../firmware/Core/Inc/logic/*.h)
+HDR := $(wildcard ../firmware/Core/Inc/logic/*.h) $(wildcard *.h)
 TESTS := $(wildcard test_*.c)
 
 all: $(TESTS:.c=)
