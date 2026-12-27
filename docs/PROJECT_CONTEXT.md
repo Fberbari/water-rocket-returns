@@ -17,8 +17,9 @@ session doesn't re-open settled decisions.
 |---|---|
 | NUCLEO-G031K8 (Nucleo-32) | Small (~50x18 mm), built-in ST-LINK = programmer + USB serial. Nucleo-64 G0B1RE rejected as too big. Trade-off: **8 KB RAM / 64 KB flash** -> log altitude only, not full-rate IMU. |
 | MS5611 barometer (MikroE Altitude 6 Click) | ~0.012 mbar RMS at OSR 4096 (~10 cm). Absolute accuracy (+/-2.5 mbar) irrelevant: we zero at the pad. Expensive board; only one bought. |
-| MPU6050 (GY-521, user already owns 2) | +/-16 g max. Used mainly for **launch detection**; may clip during boost on high-pressure / open-neck launches. LSM6DSO32 (+/-32 g) was dropped to save cost. User also has a BMX160 (+/-16 g, obsolete) as a spare. |
+| BMX160 (DFRobot SEN0373, already owned) | Replaced the MPU6050 (GY-521). +/-16 g max. Used only for **launch detection**; may clip during boost on high-pressure / open-neck launches. LSM6DSO32 (+/-32 g) was dropped to save cost. |
 | LD1085V50 linear regulator | User prefers linear over buck. Servo is normally **unloaded** (latch only moves briefly), so heat is fine. Rated -40 C (cold launches). L7805CV / LM340T-5 rejected for the cold rating (0 C min junction); L7805CV kept as an emergency backup — **different pinout** (7805: IN-GND-OUT, LD1085: GND-OUT-IN). LM2940 rejected: out of stock and ESR-fussy. |
+| Battery + wired to Nucleo VIN as well as LD1085 -> +5V pin | Found 2026-12-26: powered from +5V alone the ST-LINK has no supply and holds NRST at ~1.3 V, so the MCU never starts without USB. VIN powers the ST-LINK. The Nucleo's diode D5 keeps its own 5 V regulator and the LD1085 apart (MB1455 schematic, sheet 5). |
 | 2S LiPo 350 mAh + XT60 | User already owns them. XT60 is keyed -> covers the missing reverse-polarity protection. |
 | HXT900 servo | Rated 3-6 V -> must run from 5 V, never straight off 2S (8.4 V). |
 | AI-185 buzzer + 2N3904 + 1N4148 | Buzzer is self-oscillating 5 V / ~30 mA; BJT chosen over MOSFET because common TO-92 MOSFETs aren't fully on at 3.3 V gate drive. Diode is flyback insurance (keeps spikes off the shared 5 V rail). |
@@ -27,7 +28,7 @@ session doesn't re-open settled decisions.
 | Perma-Proto half-size (51x81 mm) | Fits the 100 mm circle on the diagonal; regulator/servo/buzzer sit in the edge space. |
 
 BOM (live): https://claude.ai/artifact/VBZDkddhmQmu6g2bPru2My — DigiKey Canada, ~CAD 100.
-Schematic: `hardware/flight_computer.kicad_sch` (KiCad 8; not yet opened in KiCad by the user's tools at time of writing).
+Schematic: `hardware/flight_computer.kicad_sch` (KiCad 10).
 
 ## Firmware plan
 Architecture: bare-metal main loop, no RTOS. `logic/` holds HAL-free code built around
@@ -71,26 +72,34 @@ clean data they gained almost nothing, and we have no evidence that large altime
 Log every unfiltered reading; if flights show jumps > ~1 m, add protection based on that data
 (simplest option tried: alpha-beta filter with each error limited to 1 m).
 
-## Status (2026-12-23)
-- BOM finalised; order not yet confirmed placed.
-- Toolchain chosen: STM32CubeMX (CMake project) + STM32CubeCLT + Makefile wrapper + `tools/serial_log.py`.
-  Repo scaffolding written but **not yet run on the real machine** — `tools/setup.sh`, the Makefile flash
-  commands and the serial logger need their first real test.
-- Flight logic written and host-tested (`make test`): MS5611 maths, altitude, apogee rule, state
-  machine. Not yet compiled for the MCU or run on hardware.
-- CubeMX project not yet generated (checklist in `README.md`). Once it is, add
-  `Core/Src/logic/*.c` and `Core/Inc/logic` to `firmware/CMakeLists.txt`.
+## Status (2026-12-27)
+- Toolchain, CubeMX project, `make build` / `flash` / `test` all work on the real machine.
+- Flight logic written and host-tested (`make test`), but not yet connected to the drivers.
+- Hardware is soldered to the perfboard, except the arm button. The buzzer (A1), servo (A3) and
+  battery sense (A6) were moved from their original pins to suit the layout.
+
+Bring-up results on the soldered board:
+
+| Part | Result |
+|---|---|
+| BMX160 | OK: 1.03 g total at rest |
+| MS5611 | OK: about 100 385 Pa, 19.4 C indoors; I2C address 0x77 |
+| Battery sense | OK: 7.40 V from a 7.4 V bench supply |
+| Servo, buzzer | OK, by serial command (`s` = one sweep, `b` = one beep) |
+| Runs without USB | OK, with battery + wired to VIN |
+| Arm button | Worked on the breadboard; not yet soldered |
+
+`app/*_test.c` and the 20 ms blocking `ms5611_read` are bench code, not the flight design.
 
 ## Next steps
-1. Install STM32CubeCLT + STM32CubeMX (user, needs st.com login), run `tools/setup.sh`.
-2. Generate the CubeMX project into `firmware/` per the README checklist; `make build`.
-3. Bring-up #1: "hello" over USART2 + LED blink; verify with `make boot`.
-4. Bring-up #2: I2C scan -> expect 0x68 (MPU6050) and 0x76/0x77 (MS5611); read MPU6050 WHO_AM_I.
-5. Bring-up #3: MS5611 PROM + pressure/temperature, altitude relative to boot.
-6. Servo sweep on the bench (locked/release positions), buzzer, arm button, battery ADC.
-7. Connect the flight state machine (`logic/flight.h`) to the drivers; bench-test with the servo.
+1. Agree the sensor driver design, then write the flight firmware (`logic/flight.h` + drivers).
+2. Bench-test the whole sequence with the servo.
+3. Once the mechanism exists: solder and test the arm button, find the servo lock/release pulse widths.
 
 ## Checks still to do
-- UM2591 "External power sources": confirm it's safe to have USB plugged in while the LD1085 feeds the +5V pin.
+- Tap and flex the board while watching the readings, on supply power, to catch weak joints.
+- Power-cycle several times without USB: it must start every time.
+- Run from the real LiPo (all tests so far used a bench supply).
 - Freezer test of the assembled board (~-18 C, 30 min): 5 V rail, servo actuation.
-- Confirm LD1085V50 price/stock and MS5611 Click price in the DigiKey cart.
+
+USB and external power together: turn the external supply on first, then plug in USB (UM2591).
