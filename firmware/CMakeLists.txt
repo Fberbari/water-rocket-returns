@@ -52,7 +52,6 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     Core/Src/app/battery.c
     Core/Src/app/bmx160.c
-    Core/Src/app/buzzer_test.c
     Core/Src/app/i2c_scan.c
     Core/Src/app/ms5611.c
     Core/Src/app/sensors.c
@@ -60,6 +59,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Core/Src/app/servo_test.c
     Core/Src/logic/altitude.c
     Core/Src/logic/apogee.c
+    Core/Src/logic/beeper.c
     Core/Src/logic/flight.c
     Core/Src/logic/ms5611_calc.c
 )

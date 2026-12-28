@@ -27,11 +27,11 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "app/battery.h"
-#include "app/buzzer_test.h"
 #include "app/i2c_scan.h"
 #include "app/sensors.h"
 #include "app/serial.h"
 #include "app/servo_test.h"
+#include "beeper.h"
 
 /* USER CODE END Includes */
 
@@ -109,6 +109,7 @@ int main(void)
   i2c_scan();
   sensors_init();
   flight_in_t in = {0};
+  beeper_t beeper = {0};
   uint32_t last_tick_ms = HAL_GetTick();
   uint32_t last_print_ms = last_tick_ms;
 
@@ -126,6 +127,8 @@ int main(void)
     }
     last_tick_ms = HAL_GetTick();
     sensors_read(&in);
+    HAL_GPIO_WritePin(BUZZER_GPIO_Port, BUZZER_Pin,
+                      beeper_update(&beeper, in.now_ms) ? GPIO_PIN_SET : GPIO_PIN_RESET);
 
     if (last_tick_ms - last_print_ms >= PRINT_MS) {
       last_print_ms = last_tick_ms;
@@ -133,15 +136,21 @@ int main(void)
       sensors_print(&in);
     }
 
-    /* Bench tests over serial: "s" sweeps the servo once, "b" beeps once */
+    /* Bench tests over serial: "s" sweeps the servo once, "1" to "4" play a buzzer pattern */
     /* Bytes that arrive while we are busy set the overrun flag, which blocks reception until cleared */
     __HAL_UART_CLEAR_OREFLAG(&huart2);
     uint8_t command = 0;
     if (HAL_UART_Receive(&huart2, &command, 1, 0) == HAL_OK) {
       if (command == 's') {
         servo_test_sweep();
-      } else if (command == 'b') {
-        buzzer_test();
+      } else if (command == '1') {
+        beeper_play(&beeper, BEEP_ARMED, in.now_ms);
+      } else if (command == '2') {
+        beeper_play(&beeper, BEEP_DISARMED, in.now_ms);
+      } else if (command == '3') {
+        beeper_play(&beeper, BEEP_ERROR, in.now_ms);
+      } else if (command == '4') {
+        beeper_play_height(&beeper, 105.0f, in.now_ms);
       }
     }
   }
