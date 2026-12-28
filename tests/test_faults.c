@@ -59,6 +59,9 @@ static double fly(const fault_t *ft, bool *timer, double *apogee_m)
     in.battery_mv = 8200;
     in.temp_c = 0;
     for (int ms = 0; ms < PAD_MS + sim.n; ms++) {
+        if (ms % 10 != phase) {
+            continue;                   /* the firmware runs every 10 ms */
+        }
         int t = ms - PAD_MS;
         double h = t < 0 ? 0 : sim.h[t], v = t < 0 ? 0 : sim.v[t], a = t < 0 ? 0 : sim.a[t];
         in.now_ms = (uint32_t)ms;
@@ -67,7 +70,7 @@ static double fly(const fault_t *ft, bool *timer, double *apogee_m)
         double g = (a / 9.81 + 1) * 1000 + uniform(-100, 100);
         in.accel_mg[2] = (int32_t)fmax(-16000, fmin(16000, g));     /* +/-16 g clipping */
 
-        in.baro_new = ms % 10 == phase;
+        in.baro_new = ms / 10 % 10 != 0;   /* one in 10 measures temperature */
         if (in.baro_new) {
             double x = h;
             bool active = t >= t0 && t < t0 + ft->ms;
@@ -101,14 +104,14 @@ static double fly(const fault_t *ft, bool *timer, double *apogee_m)
 int main(void)
 {
     /* The C port agrees with the notebook */
-    sim_run(&sim, 0.5);
-    CHECK_NEAR(sim.apogee_m, 27, 0.6);
-    CHECK_NEAR(sim.apogee_s, 2.47, 0.02);
-    CHECK_NEAR(sim.burn_s, 0.335, 0.003);
+    sim_run(&sim, 0.32);
+    CHECK_NEAR(sim.apogee_m, 35.1, 0.2);
+    CHECK_NEAR(sim.apogee_s, 2.84, 0.02);
+    CHECK_NEAR(sim.burn_s, 0.47, 0.005);
 
-    /* The planned 500 g rocket, +/-20 %. Outside this range the backup timer
+    /* The planned 320 g rocket, about +/-20 %. Outside this range the backup timer
      * (CFG_BACKUP_DEPLOY_MS) no longer suits the flight. */
-    const double masses[] = {0.4, 0.5, 0.6};
+    const double masses[] = {0.26, 0.32, 0.39};
     for (int m = 0; m < 3; m++) {
         sim_run(&sim, masses[m]);
         printf("%.0f g, apogee %.1f m at %.2f s\n", masses[m] * 1000, sim.apogee_m, sim.apogee_s);
@@ -131,7 +134,7 @@ int main(void)
             CHECK(worst < 1.3);
             if (faults[i].kind == CLEAN) CHECK(herr < 1.0);
             /* Lighter rockets reach apogee later, close to the backup timer. */
-            if (faults[i].kind == CLEAN && masses[m] == 0.5) CHECK(timers == 0);
+            if (faults[i].kind == CLEAN && masses[m] == 0.32) CHECK(timers == 0);
         }
     }
     return 0;

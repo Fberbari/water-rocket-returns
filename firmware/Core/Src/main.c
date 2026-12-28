@@ -29,7 +29,7 @@
 #include "app/battery.h"
 #include "app/buzzer_test.h"
 #include "app/i2c_scan.h"
-#include "app/sensor_test.h"
+#include "app/sensors.h"
 #include "app/serial.h"
 #include "app/servo_test.h"
 
@@ -42,7 +42,8 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define PRINT_MS 200u
+#define TICK_MS  10u
+#define PRINT_MS 1000u
 
 /* USER CODE END PD */
 
@@ -106,8 +107,10 @@ int main(void)
   battery_init();
   serial_print("\r\nboot=flight_computer git=" GIT_HASH "\r\n");
   i2c_scan();
-  sensor_test_init();
-  uint32_t last_print_ms = HAL_GetTick();
+  sensors_init();
+  flight_in_t in = {0};
+  uint32_t last_tick_ms = HAL_GetTick();
+  uint32_t last_print_ms = last_tick_ms;
 
   /* USER CODE END 2 */
 
@@ -118,10 +121,16 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    if (HAL_GetTick() - last_print_ms >= PRINT_MS) {
-      last_print_ms += PRINT_MS;
+    if (HAL_GetTick() - last_tick_ms < TICK_MS) {
+      continue;
+    }
+    last_tick_ms = HAL_GetTick();
+    sensors_read(&in);
+
+    if (last_tick_ms - last_print_ms >= PRINT_MS) {
+      last_print_ms = last_tick_ms;
       HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
-      sensor_test_print();
+      sensors_print(&in);
     }
 
     /* Bench tests over serial: "s" sweeps the servo once, "b" beeps once */
@@ -134,7 +143,6 @@ int main(void)
       } else if (command == 'b') {
         buzzer_test();
       }
-      last_print_ms = HAL_GetTick();
     }
   }
   /* USER CODE END 3 */

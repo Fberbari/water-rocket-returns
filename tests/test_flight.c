@@ -103,17 +103,17 @@ int main(void)
     in.accel_mg[0] = -8000; run(40);
     CHECK(out.state == FLIGHT_ASCENT);
 
-    /* Dead barometer: the timer deploys 3.5 s after launch, logging stops at 30 s, and
+    /* Dead barometer: the timer deploys 4 s after launch, logging stops at 30 s, and
      * nothing undoes it. Also run across the 32-bit millisecond wrap. */
     uint32_t starts[] = {0, 0xFFFFFFFFu - 7000u};
     for (int i = 0; i < 2; i++) {
         boot(starts[i]); arm(); baro_on = false;
         CHECK(!out.log_active);
-        launch(); run(3100);
+        launch(); run(3600);
         CHECK(out.state == FLIGHT_ASCENT && out.log_active);
         run(100);
         CHECK(out.state == FLIGHT_DEPLOYED && out.timer_deploy);
-        run(26000);
+        run(25500);
         CHECK(out.log_active);
         run(1000);
         CHECK(!out.log_active);
