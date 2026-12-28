@@ -9,13 +9,20 @@
 #include "app/serial.h"
 #include "main.h"
 
+/* A sensor that failed its startup check may still answer, but with wrong
+ * settings: its readings are never used, so the flight logic refuses to arm. */
+static bool imu_ok;
+static bool baro_ok;
+
 static unsigned imu_count;
 static unsigned baro_count;
 
 void sensors_init(void)
 {
-    serial_print(bmx160_init() ? "imu=ok\r\n" : "imu=FAIL\r\n");
-    serial_print(ms5611_init() ? "baro=ok\r\n" : "baro=FAIL\r\n");
+    imu_ok = bmx160_init();
+    baro_ok = ms5611_init();
+    serial_print(imu_ok ? "imu=ok\r\n" : "imu=FAIL\r\n");
+    serial_print(baro_ok ? "baro=ok\r\n" : "baro=FAIL\r\n");
 }
 
 void sensors_read(flight_in_t *in)
@@ -24,12 +31,12 @@ void sensors_read(flight_in_t *in)
 
     in->now_ms = HAL_GetTick();
 
-    in->baro_new = ms5611_update(&in->pressure_pa, &in->temp_c);
+    in->baro_new = baro_ok && ms5611_update(&in->pressure_pa, &in->temp_c);
     if (in->baro_new) {
         baro_count++;
     }
 
-    in->imu_new = bmx160_read_accel(accel_mg);
+    in->imu_new = imu_ok && bmx160_read_accel(accel_mg);
     if (in->imu_new) {
         imu_count++;
         for (int i = 0; i < 3; i++) {

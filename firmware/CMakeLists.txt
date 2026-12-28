@@ -56,7 +56,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Core/Src/app/ms5611.c
     Core/Src/app/sensors.c
     Core/Src/app/serial.c
-    Core/Src/app/servo_test.c
+    Core/Src/app/servo.c
     Core/Src/logic/altitude.c
     Core/Src/logic/apogee.c
     Core/Src/logic/beeper.c
