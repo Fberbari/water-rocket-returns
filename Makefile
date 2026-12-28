@@ -2,7 +2,7 @@
 # The STM32CubeMX project lives in firmware/ (generated with Toolchain = CMake).
 
 FW_DIR   ?= firmware
-PRESET   ?= Debug
+PRESET   ?= Release
 PROJECT  ?= flight_computer
 ELF      := $(FW_DIR)/build/$(PRESET)/$(PROJECT).elf
 SECONDS  ?= 20

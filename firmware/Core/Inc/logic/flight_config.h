@@ -14,7 +14,7 @@
 
 /* Flight timing, all measured from launch */
 #define CFG_APOGEE_LOCKOUT_MS   500u    /* no apogee decision before this */
-#define CFG_BACKUP_DEPLOY_MS    3500u   /* [ROCKET] later than the latest expected apogee */
+#define CFG_BACKUP_DEPLOY_MS    4000u   /* [ROCKET] later than the latest expected apogee */
 #define CFG_LOG_MS              30000u  /* stop logging: covers the whole descent */
 
 /* Apogee: this far below the maximum, for this long */

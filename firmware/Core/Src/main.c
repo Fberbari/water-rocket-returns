@@ -26,12 +26,16 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include <math.h>
+#include <stdio.h>
+
 #include "app/battery.h"
-#include "app/buzzer_test.h"
 #include "app/i2c_scan.h"
-#include "app/sensor_test.h"
+#include "app/sensors.h"
 #include "app/serial.h"
-#include "app/servo_test.h"
+#include "app/servo.h"
+#include "beeper.h"
+#include "flight.h"
 
 /* USER CODE END Includes */
 
@@ -42,7 +46,8 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define PRINT_MS 200u
+#define TICK_MS  10u
+#define PRINT_MS 1000u
 
 /* USER CODE END PD */
 
@@ -65,6 +70,46 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+static void print_state(const flight_out_t *out)
+{
+  static const char *const names[] = {
+    [FLIGHT_IDLE] = "IDLE",
+    [FLIGHT_ARMED] = "ARMED",
+    [FLIGHT_ASCENT] = "ASCENT",
+    [FLIGHT_DEPLOYED] = "DEPLOYED",
+  };
+  char line[64];
+
+  snprintf(line, sizeof line, "state=%s apogee_cm=%ld timer=%d\r\n",
+           names[out->state], lroundf(out->apogee_m * 100.0f), out->timer_deploy);
+  serial_print(line);
+}
+
+/* Bench tests over serial: "s" sweeps the servo once, "1" to "4" play a buzzer
+ * pattern. Unless idle, commands are read and thrown away, so that none is
+ * left waiting to move the servo later. */
+static void run_bench_command(bool idle, beeper_t *beeper, uint32_t now_ms)
+{
+  uint8_t command = 0;
+
+  /* Bytes that arrive while we are busy set the overrun flag, which blocks reception until cleared */
+  __HAL_UART_CLEAR_OREFLAG(&huart2);
+  if (HAL_UART_Receive(&huart2, &command, 1, 0) != HAL_OK || !idle) {
+    return;
+  }
+
+  if (command == 's') {
+    servo_sweep();
+  } else if (command == '1') {
+    beeper_play(beeper, BEEP_ARMED, now_ms);
+  } else if (command == '2') {
+    beeper_play(beeper, BEEP_DISARMED, now_ms);
+  } else if (command == '3') {
+    beeper_play(beeper, BEEP_ERROR, now_ms);
+  } else if (command == '4') {
+    beeper_play_height(beeper, 105.0f, now_ms);
+  }
+}
 
 /* USER CODE END 0 */
 
@@ -102,12 +147,18 @@ int main(void)
   MX_TIM2_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
-  servo_test_init();
+  servo_init();
   battery_init();
   serial_print("\r\nboot=flight_computer git=" GIT_HASH "\r\n");
   i2c_scan();
-  sensor_test_init();
-  uint32_t last_print_ms = HAL_GetTick();
+  sensors_init();
+  flight_in_t in = {0};
+  flight_out_t out = {0};
+  beeper_t beeper = {0};
+  flight_t flight;
+  flight_init(&flight);
+  uint32_t last_tick_ms = HAL_GetTick();
+  uint32_t last_print_ms = last_tick_ms;
 
   /* USER CODE END 2 */
 
@@ -118,24 +169,35 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    if (HAL_GetTick() - last_print_ms >= PRINT_MS) {
-      last_print_ms += PRINT_MS;
-      HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
-      sensor_test_print();
+    if (HAL_GetTick() - last_tick_ms < TICK_MS) {
+      continue;
+    }
+    last_tick_ms = HAL_GetTick();
+    sensors_read(&in);
+    HAL_GPIO_WritePin(BUZZER_GPIO_Port, BUZZER_Pin,
+                      beeper_update(&beeper, in.now_ms) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+
+    flight_state_t old_state = out.state;
+    out = flight_step(&flight, &in);
+    servo_set_released(out.servo_release);
+    beeper_play(&beeper, out.beep, in.now_ms);
+
+    if (out.state != old_state) {
+      print_state(&out);
+      if (out.state == FLIGHT_DEPLOYED) {
+        beeper_play_height(&beeper, out.apogee_m, in.now_ms);
+      }
     }
 
-    /* Bench tests over serial: "s" sweeps the servo once, "b" beeps once */
-    /* Bytes that arrive while we are busy set the overrun flag, which blocks reception until cleared */
-    __HAL_UART_CLEAR_OREFLAG(&huart2);
-    uint8_t command = 0;
-    if (HAL_UART_Receive(&huart2, &command, 1, 0) == HAL_OK) {
-      if (command == 's') {
-        servo_test_sweep();
-      } else if (command == 'b') {
-        buzzer_test();
+    if (last_tick_ms - last_print_ms >= PRINT_MS) {
+      last_print_ms = last_tick_ms;
+      HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
+      if (out.state != FLIGHT_ASCENT) {     /* printing takes most of a tick */
+        sensors_print(&in);
       }
-      last_print_ms = HAL_GetTick();
     }
+
+    run_bench_command(out.state == FLIGHT_IDLE, &beeper, in.now_ms);
   }
   /* USER CODE END 3 */
 }

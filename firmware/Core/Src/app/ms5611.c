@@ -13,7 +13,7 @@
 #define CMD_READ_PROM        0xA0u      /* word n is at 0xA0 + 2n */
 
 #define RESET_WAIT_MS   10u
-#define CONVERT_WAIT_MS 10u             /* datasheet maximum is 9.04 ms */
+#define TEMP_EVERY      10u             /* one conversion in 10 is temperature */
 
 static uint16_t prom[MS5611_PROM_WORDS];
 static bool discard_next;
@@ -29,14 +29,10 @@ static bool read_bytes(uint8_t command, uint8_t *data, uint16_t count)
            HAL_I2C_Master_Receive(&hi2c1, MS5611_ADDR, data, count, I2C_TIMEOUT_MS) == HAL_OK;
 }
 
-static bool convert(uint8_t command, uint32_t *adc)
+/* Read the finished conversion. False = failed, or not ready yet. */
+static bool read_adc(uint32_t *adc)
 {
     uint8_t data[3];
-
-    if (!send_command(command)) {
-        return false;
-    }
-    HAL_Delay(CONVERT_WAIT_MS);
 
     if (!read_bytes(CMD_READ_ADC, data, sizeof data)) {
         return false;
@@ -62,14 +58,30 @@ bool ms5611_init(void)
     return ms5611_prom_ok(prom);
 }
 
-bool ms5611_read(float *pressure_pa, float *temp_c)
+bool ms5611_update(float *pressure_pa, float *temp_c)
 {
-    uint32_t d1;
-    uint32_t d2;
+    static uint8_t running;         /* conversion started last time, 0 = none */
+    static uint8_t count;           /* position in the temperature cycle */
+    static uint32_t temp_adc;       /* latest temperature, 0 = none yet */
+    uint32_t adc;
 
-    if (!convert(CMD_CONVERT_PRESSURE, &d1) || !convert(CMD_CONVERT_TEMP, &d2)) {
+    uint8_t finished = running;
+    bool ok = finished != 0 && read_adc(&adc);
+
+    uint8_t next = count == 0 ? CMD_CONVERT_TEMP : CMD_CONVERT_PRESSURE;
+    running = send_command(next) ? next : 0;
+    count = (uint8_t)((count + 1u) % TEMP_EVERY);
+
+    if (!ok) {
         return false;
     }
-    ms5611_compensate(prom, d1, d2, pressure_pa, temp_c);
+    if (finished == CMD_CONVERT_TEMP) {
+        temp_adc = adc;
+        return false;
+    }
+    if (temp_adc == 0) {
+        return false;
+    }
+    ms5611_compensate(prom, adc, temp_adc, pressure_pa, temp_c);
     return true;
 }

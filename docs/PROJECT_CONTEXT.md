@@ -45,12 +45,13 @@ Architecture: bare-metal main loop, no RTOS. `logic/` holds HAL-free code built 
   freeze it at launch, using readings from before launch detect.
 - Altitude: use the MS5611's own temperature reading, not the standard-atmosphere 15 C
   (which reads ~5% high at 0 C). Datasheet 2nd-order compensation (matters below 20 C).
-- Baro: OSR 4096 (~9 ms), read temperature only every 5-10 samples -> ~50-100 Hz.
+- Main loop: 10 ms tick. Each tick collects the barometer conversion started on the previous one and
+  starts the next (OSR 4096, max 9.04 ms); one in 10 is temperature -> ~90 pressure readings/s.
 - Launch detect: IMU only, |a| > ~3 g sustained 20-50 ms. No second confirmation: false launches
   are unlikely given the arming sequence and expected launch g (decided 2026-12-23).
 - Apogee: **barometer only, no IMU fusion**. A backup timer from launch detect covers a missed baro
   detection; set it **later** than the longest expected apogee (late deployment beats early).
-  Provisional value 3.5 s; it depends on the rocket mass, so revisit when that changes.
+  4 s, about 1.2 s after the simulated apogee; it depends on the rocket, so revisit when that changes.
 - Servo: drive the "locked" pulse immediately at boot; only move to "release" in DEPLOYED or an explicit bench command.
 - No mid-flight reset recovery (rejected as unnecessary complexity, 2026-12-23).
 - Logging: erase the flash log area when arming, write every unfiltered altitude reading in small chunks
@@ -58,8 +59,10 @@ Architecture: bare-metal main loop, no RTOS. `logic/` holds HAL-free code built 
   Logging runs from launch for 30 s.
 - Once DEPLOYED: beep out apogee digits on the buzzer, repeating until power-off; keep logs for USB readout.
 - Serial: `key=value` lines, integers / fixed-point (no printf float), boot banner with git hash.
-- Provisional rocket: 9 mm nozzle, 100 psi, 2 L chamber 500 g empty
-  (user will update). Simulated: apogee ~2.5 s at ~27 m.
+- Planned rocket: 320 g empty, 9 mm nozzle, 2 L chamber, 39 % water, 80 psi (`sim/rocket-sim.ipynb`).
+  Simulated: apogee 35 m at 2.84 s, thrust lasts 0.47 s, accelerometer peaks at 8.7 g.
+- Below about 40 psi the launch may not reach 3 g, and then nothing deploys the parachute
+  (the backup timer also starts at launch detection). Suggested minimum: 60 psi.
 
 ### Apogee rule (code in `logic/apogee.c`)
 Deploy once the unfiltered height has been 2 m below its maximum for 0.1 s. No decision (and no
@@ -89,7 +92,7 @@ Bring-up results on the soldered board:
 | Runs without USB | OK, with battery + wired to VIN |
 | Arm button | Worked on the breadboard; not yet soldered |
 
-`app/*_test.c` and the 20 ms blocking `ms5611_read` are bench code, not the flight design.
+`app/*_test.c` is bench code, not the flight design.
 
 ## Next steps
 1. Agree the sensor driver design, then write the flight firmware (`logic/flight.h` + drivers).

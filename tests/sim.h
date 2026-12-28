@@ -1,5 +1,5 @@
 /* Vertical flight model: C port of sim/rocket-sim.ipynb, sampled every 1 ms.
- * Rocket: 9 mm nozzle, 100 psi, 2 L chamber, 33 % water, Cd 0.5. */
+ * Rocket: 9 mm nozzle, 80 psi, 2 L chamber, 39 % water, Cd 0.5. */
 #pragma once
 
 #include <math.h>
@@ -14,8 +14,8 @@ typedef struct {
 
 static void sim_rates(const double s[3], double mass, int burning, double d[3])
 {
-    const double vol = 0.002, gauge = 100 * 6894.757, atm = 101325, dn = 0.009;
-    double air0 = vol * 0.67, air = vol - s[2] / 1000;
+    const double vol = 0.002, gauge = 80 * 6894.757, atm = 101325, dn = 0.009;
+    double air0 = vol * 0.61, air = vol - s[2] / 1000;
     double dp = burning ? fmax((atm + gauge) * pow(air0 / air, 1.4) - atm, 0) : 0;
     double drag = 0.5 * 1.225 * 0.5 * SIM_PI / 4 * 0.09 * 0.09;
     double a = (SIM_PI / 2 * dn * dn * dp - drag * s[1] * fabs(s[1])) / (mass + s[2]) - 9.81;
@@ -25,7 +25,7 @@ static void sim_rates(const double s[3], double mass, int burning, double d[3])
 
 static void sim_run(sim_t *r, double mass)
 {
-    double s[3] = {0, 0, 1000 * 0.002 * 0.33};
+    double s[3] = {0, 0, 1000 * 0.002 * 0.39};
     const double dt = 1e-4;
     int burning = 1;
     r->n = 0; r->apogee_m = 0; r->apogee_s = 0; r->burn_s = 0;

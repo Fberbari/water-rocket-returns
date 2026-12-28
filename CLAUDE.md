@@ -31,7 +31,7 @@ moves a servo to release the parachute, and beeps out the peak altitude.
 | User LED | LD3 | PC6 | GPIO out |
 
 ## Commands (run from repo root; all non-interactive except `monitor`)
-- `make build` — compile (CMake preset `Debug`, output `firmware/build/Debug/flight_computer.elf`)
+- `make build` — compile (CMake preset `Release`, optimised for size; output `firmware/build/Release/flight_computer.elf`)
 - `make flash` — build + program + reset
 - `make boot SECONDS=10` — flash, reset, capture boot output to `logs/latest.log`
 - `make log SECONDS=20` — capture serial to `logs/` without flashing
